@@ -55,14 +55,20 @@ jobs:
         run: |
           set -euo pipefail
           ref="$REGISTRY/app-docker-dev/$IMAGE"
-          docker push "$ref:${GITHUB_SHA::12}"
-          docker tag "$ref:${GITHUB_SHA::12}" "$ref:main"
+          sha_tag="${GITHUB_SHA::12}"
+          version="1.0.$GITHUB_RUN_NUMBER"
+          docker push "$ref:$sha_tag"
+          docker tag "$ref:$sha_tag" "$ref:$version"
+          docker push "$ref:$version"
+          docker tag "$ref:$sha_tag" "$ref:main"
           docker push "$ref:main"
-          # Record provenance on the image as Artifactory properties.
-          props="vcs.repo=$GITHUB_REPOSITORY;vcs.sha=$GITHUB_SHA;ci.run=$GITHUB_RUN_ID;ci.actor=$GITHUB_ACTOR"
-          curl -fsS -X PUT -H "Authorization: Bearer $JF_TOKEN" \
-            "https://$REGISTRY/artifactory/api/storage/app-docker-dev/$IMAGE/${GITHUB_SHA::12}?properties=$props&recursive=0"
-          echo "pushed $ref:${GITHUB_SHA::12} and :main" >> "$GITHUB_STEP_SUMMARY"
+          # Record the version and its provenance as Artifactory properties.
+          props="build.version=$version;vcs.repo=$GITHUB_REPOSITORY;vcs.sha=$GITHUB_SHA;ci.run=$GITHUB_RUN_ID;ci.actor=$GITHUB_ACTOR"
+          for tag in "$version" "$sha_tag"; do
+            curl -fsS -X PUT -H "Authorization: Bearer $JF_TOKEN" \
+              "https://$REGISTRY/artifactory/api/storage/app-docker-dev/$IMAGE/$tag?properties=$props&recursive=0"
+          done
+          echo "pushed $ref:$version (also :$sha_tag and :main)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardrails (PR) - a PR can neither get nor use publish rights
         if: env.IS_PR == 'true'
